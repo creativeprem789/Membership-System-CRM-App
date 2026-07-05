@@ -1,0 +1,127 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  MEMBER
+  ADMIN
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  VOID
+  CANCELLED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  password      String
+  role          Role      @default(MEMBER)
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  subscriptions  Subscription[]
+  invoices       Invoice[]
+  issuedInvoices Invoice[] @relation("AdminIssuer")
+  activityLogs   ActivityLog[]
+
+  @@map("users")
+}
+
+model MembershipPlan {
+  id              String    @id @default(cuid())
+  name            String
+  price           Float
+  billingInterval String    @map("billing_interval") // e.g., 'month', 'year'
+  description     String?
+
+  subscriptions   Subscription[]
+
+  @@map("membership_plans")
+}
+
+model Subscription {
+  id            String             @id @default(cuid())
+  userId        String             @map("user_id")
+  planId        String             @map("plan_id")
+  status        SubscriptionStatus @default(ACTIVE)
+  startDate     DateTime           @default(now()) @map("start_date")
+  renewalDate   DateTime           @map("renewal_date")
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan          MembershipPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  invoices      Invoice[]
+
+  @@map("subscriptions")
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  userId         String        @map("user_id")
+  subscriptionId String?       @map("subscription_id")
+  amount         Float
+  status         InvoiceStatus @default(DRAFT)
+  dueDate        DateTime      @map("due_date")
+  issuedById     String?       @map("issued_by")
+
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  issuer         User?         @relation("AdminIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  items          InvoiceItem[]
+  payments       Payment[]
+
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String  @map("invoice_id")
+  description String
+  quantity    Int
+  unitPrice   Float   @map("unit_price")
+
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("invoice_items")
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  invoiceId       String   @map("invoice_id")
+  amount          Float
+  paymentMethod   String   @map("payment_method")
+  stripePaymentId String?  @map("stripe_payment_id")
+  paidAt          DateTime @default(now()) @map("paid_at")
+
+  invoice         Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  action      String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("activity_log")
+}
